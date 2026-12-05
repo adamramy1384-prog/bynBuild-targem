@@ -1,0 +1,44 @@
+name: Build APK
+on:
+  push:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.24.5"
+          channel: stable
+          cache: true
+      - name: Generate Android project
+        run: |
+          mkdir -p /tmp/src
+          cp pubspec.yaml /tmp/src/pubspec.yaml
+          cp -r lib /tmp/src/lib
+          flutter create --platforms=android --project-name offline_translator --org com.offline.translator .
+          rm -rf test
+          cp /tmp/src/pubspec.yaml pubspec.yaml
+          rm -rf lib && cp -r /tmp/src/lib lib
+      - name: Configure Android
+        run: |
+          M=android/app/src/main/AndroidManifest.xml
+          sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/>\n    <application|' $M
+          sed -i 's|android:label="[^"]*"|android:label="ادم بيترجم"|' $M
+          for f in android/app/build.gradle android/app/build.gradle.kts; do
+            [ -f "$f" ] && sed -i 's/flutter\.minSdkVersion/23/' "$f"
+          done
+          grep -n "minSdk" android/app/build.gradle* || true
+      - name: Build
+        run: |
+          flutter pub get
+          flutter build apk --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: offline-translator-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
